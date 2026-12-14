@@ -12,14 +12,8 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 object ApiClient {
 
     // TODO (Lab 6): copy the base URL from the Postman collection. It must end with "/".
-    private const val BASE_URL = "https://PASTE-THE-BASE-URL-HERE/"
-
-    // TODO (Lab 6): your GUID (the collection's db_name). Written ONCE, here only.
-    // Keep the same GUID for Labs 6 to 8.
-    private const val DB_NAME = "PASTE-YOUR-GUID-HERE"
-
-    // ignoreUnknownKeys = true -> a new field from the server (like createdBy)
-    // is skipped instead of crashing the app.
+    private const val BASE_URL = "https://expense-tracker-db.vercel.app/"   // note the / at the end
+    private const val DB_NAME = "62e6f5a3-3a48-4c5d-b364-ae5ab5f7bf04"
     private val json = Json { ignoreUnknownKeys = true }
 
     private val okHttpClient = OkHttpClient.Builder()

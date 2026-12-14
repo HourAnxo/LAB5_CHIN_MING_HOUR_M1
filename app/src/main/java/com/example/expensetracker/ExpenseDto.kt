@@ -1,5 +1,6 @@
 package com.example.expensetracker
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -12,17 +13,15 @@ import java.time.format.DateTimeParseException
 // Your Expense class from Lab 4 stays as it is. This class only exists for the network.
 // Why two classes? The server uses a date WITH a time ("2026-07-02T00:00:00Z"),
 // but the app only cares about the day (LocalDate). The DTO is the "translator".
-//
-// TODO (Lab 6): check every field name against the Postman collection.
-// If the JSON uses another name, keep the Kotlin name and add @SerialName, e.g.
-//     @SerialName("note") val remark: String? = null
 @Serializable
 data class ExpenseDto(
     val id: String,
     val amount: Double,
     val currency: String,
     val category: String,
-    val date: String,              // e.g. "2026-07-02T00:00:00Z"
+    // CHANGED (Lab 6): the server calls the date "createdDate".
+    // @SerialName = JSON name is "createdDate", Kotlin name stays "date".
+    @SerialName("createdDate") val date: String,   // e.g. "2026-07-02T00:00:00Z"
     val remark: String? = null,    // default -> the app still loads if the server leaves it out
 )
 // Fields the server sends that are NOT here (like createdBy) are skipped,
