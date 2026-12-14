@@ -2,9 +2,12 @@
 <resources>
     <string name="app_name">Expense Tracker</string>
     <string name="this_month_total">This month\'s total</string>
-    <string name="spending_by_category">Spending by category</string>
+    <!-- CHANGED: the card only counts this month -->
+    <string name="spending_by_category">Spending this month</string>
     <string name="recent_expenses">Recent expenses</string>
     <string name="no_expenses_yet">No expenses yet</string>
+    <!-- NEW: shown when a category filter has no expenses -->
+    <string name="no_expenses_in_category">No expenses in this category</string>
     <string name="add_expense">Add expense</string>
     <string name="delete_expense">Delete expense</string>
     <string name="expense_deleted">Expense deleted</string>
@@ -46,4 +49,10 @@
     <string name="error_amount">Enter an amount more than 0</string>
     <string name="error_category">Choose a category</string>
     <string name="error_remark">Use %1$d characters or fewer</string>
+    <!-- NEW (Lab 6): loading (D10), error (D11) and failed actions -->
+    <string name="loading_expenses">Loading expenses…</string>
+    <string name="error_load_title">Couldn\'t load expenses</string>
+    <string name="error_load_message">Check your internet connection and try again.</string>
+    <string name="retry">Retry</string>
+    <string name="error_action">Something went wrong. Please try again.</string>
 </resources>
