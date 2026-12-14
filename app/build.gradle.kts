@@ -59,5 +59,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.9.0")
 
+    // NEW: Lab 6 (REST API)
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-kotlinx-serialization:3.0.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")   // same OkHttp version as Retrofit 3.0.0
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

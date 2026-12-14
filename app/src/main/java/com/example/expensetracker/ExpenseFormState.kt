@@ -136,8 +136,8 @@ class ExpenseFormState(
             editingId = expense.id,
             initial = FormValues(
                 // 5.0 -> "5", 2.5 -> "2.5"
-                amountText = if (expense.amount % 1.0 == 0.0) expense.amount.toLong().toString()
-                else expense.amount.toString(),
+                // CHANGED: BigDecimal never writes "1.2E7", so big amounts stay correct.
+                amountText = expense.amount.toBigDecimal().stripTrailingZeros().toPlainString(),
                 currency = expense.currency,
                 category = expense.category,
                 date = expense.date,

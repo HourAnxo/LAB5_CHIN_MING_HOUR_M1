@@ -1,6 +1,5 @@
 package com.example.expensetracker
 
-import android.util.Log
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
@@ -12,56 +11,23 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import java.time.LocalDate
-import kotlinx.coroutines.launch
-import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.collectLatest
 
-private const val TAG = "ExpenseTracker"
+// REMOVED (Lab 6): ExpenseListSaver, DeletedExpense and the rememberSaveable list.
+// The list now lives in ExpenseViewModel, which survives rotation by itself.
 
-// Number of values each Expense is flattened into by ExpenseListSaver.
-private const val FIELDS_PER_EXPENSE = 6
-
-// Lets rememberSaveable keep the list when the screen rotates (or the app is killed in the
-// background). A Bundle can't hold an Expense or a LocalDate, so each expense is flattened
-// into plain values (the date as an ISO string) and rebuilt on restore.
-private val ExpenseListSaver = listSaver<SnapshotStateList<Expense>, Any?>(
-    save = { list ->
-        list.flatMap { listOf(it.id, it.amount, it.currency, it.category, it.date.toString(), it.remark) }
-    },
-    restore = { values ->
-        values.chunked(FIELDS_PER_EXPENSE).map {
-            Expense(
-                id = it[0] as String,
-                amount = it[1] as Double,
-                currency = it[2] as String,
-                category = it[3] as String,
-                date = LocalDate.parse(it[4] as String),
-                remark = it[5] as String?
-            )
-        }.toMutableStateList()
-    }
-)
-
-// Remembers where a deleted expense was, so Undo can put it back in the same place.
-private data class DeletedExpense(val index: Int, val expense: Expense)
-
-// NEW (Part 1): Detail slides in from the right and slides out to the right
+// Part 1: Detail slides in from the right and slides out to the right
 // (back arrow, phone Back, and the predictive back gesture).
 private val slideFromRight = metadata {
     put(NavDisplay.TransitionKey) {
@@ -75,61 +41,52 @@ private val slideFromRight = metadata {
     })
 }
 
-// Stateful "caller". It owns the state and passes it down to the screens.
+// The "caller". CHANGED (Lab 6): it no longer OWNS the list. It reads the state from
+// the ViewModel and passes the user's actions to it. No screen calls the network.
 @Composable
-fun ExpenseApp() {
-    // rememberSaveable (not remember) so the list survives rotation.
-    val expenses = rememberSaveable(saver = ExpenseListSaver) { mutableStateListOf<Expense>() }
-    var lastDeleted by remember { mutableStateOf<DeletedExpense?>(null) }
+fun ExpenseApp(
+    viewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory),   // NEW (Lab 6)
+) {
+    // NEW (Lab 6): ONE state for the Dashboard: Loading / Error / Success(list)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()                       // NEW: for "Expense saved"
 
-    // NEW (Part 1): the back stack. Saved in the Bundle -> rotation keeps the same screen.
+    // Part 1: the back stack. Saved in the Bundle -> rotation keeps the same screen.
     val backStack = rememberNavBackStack(DashboardKey)
 
-    // Runs every time lastDeleted changes. Shows the Undo message.
-    LaunchedEffect(lastDeleted) {
-        val deleted = lastDeleted ?: return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
-            message = context.getString(R.string.expense_deleted),
-            actionLabel = context.getString(R.string.undo),
-            duration = SnackbarDuration.Short
-        )
-        if (result == SnackbarResult.ActionPerformed) {
-            expenses.add(deleted.index.coerceIn(0, expenses.size), deleted.expense)
-            Log.d(TAG, "Undo: restored expense ${deleted.expense.id}")
-        }
-        lastDeleted = null
-    }
-
-    // ---------- NEW: small helpers used by the screens ----------
-
-    fun findExpense(id: String): Expense? = expenses.find { it.id == id }
-
-    // New id -> add at the top. Same id -> replace the old values (edit).
-    fun saveExpense(expense: Expense) {
-        val index = expenses.indexOfFirst { it.id == expense.id }
-        if (index >= 0) expenses[index] = expense else expenses.add(0, expense)
-        Log.d(TAG, "Saved expense ${expense.id}")
-    }
-
-    // Your Lab 4 delete logic, now shared by the Dashboard and the Detail screen.
-    fun deleteExpense(expense: Expense) {
-        val index = expenses.indexOf(expense)
-        if (index >= 0) {
-            expenses.removeAt(index)
-            lastDeleted = DeletedExpense(index, expense)
-            Log.d(TAG, "Deleted expense ${expense.id}")
+    // NEW (Lab 6): shows the snackbar for each one-time event from the ViewModel.
+    // collectLatest: a new event replaces the snackbar that is showing (like Lab 4).
+    LaunchedEffect(Unit) {
+        viewModel.events.collectLatest { event ->
+            when (event) {
+                is ExpenseEvent.Deleted -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.expense_deleted),
+                        actionLabel = context.getString(R.string.undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoDelete(event.expense)          // Undo -> POST again
+                    }
+                }
+                ExpenseEvent.Saved ->
+                    snackbarHostState.showSnackbar(context.getString(R.string.expense_saved))
+                ExpenseEvent.ActionFailed ->
+                    snackbarHostState.showSnackbar(context.getString(R.string.error_action))
+            }
         }
     }
+
+    // Looks in the list we are SHOWING. Reading `uiState` (a Compose State) here means
+    // Detail and Form update by themselves when the list changes.
+    fun findExpense(id: String): Expense? =
+        (uiState as? DashboardUiState.Success)?.expenses?.find { it.id == id }
 
     // Pop only if this screen is still on top, so a double tap can't pop two screens.
     fun popIfTop(key: NavKey) {
         if (backStack.lastOrNull() == key) backStack.removeLastOrNull()
     }
-
-    // ---------- NEW: the 3 screens ----------
 
     NavDisplay(
         backStack = backStack,
@@ -139,29 +96,30 @@ fun ExpenseApp() {
 
             entry<DashboardKey> {
                 DashboardScreen(
-                    expenses = expenses,
+                    uiState = uiState,                                        // CHANGED (Lab 6)
                     snackbarHostState = snackbarHostState,
-                    onAddExpense = { backStack.add(FormKey()) },              // CHANGED: opens an empty Form
-                    onDeleteExpense = { deleteExpense(it) },
-                    onExpenseClick = { backStack.add(DetailKey(it.id)) },     // NEW
+                    onAddExpense = { backStack.add(FormKey()) },
+                    onDeleteExpense = { viewModel.deleteExpense(it) },        // CHANGED (Lab 6)
+                    onExpenseClick = { backStack.add(DetailKey(it.id)) },
+                    onRetry = { viewModel.loadExpenses() },                   // NEW (Lab 6): D11 Retry
                 )
             }
 
             entry<DetailKey>(metadata = slideFromRight) { key ->
                 DetailScreen(
-                    expense = findExpense(key.expenseId),
+                    expense = findExpense(key.expenseId),           // CHANGED (Lab 6)
                     snackbarHostState = snackbarHostState,
                     onBack = { popIfTop(key) },
                     onEdit = { backStack.add(FormKey(key.expenseId)) },
                     onDelete = {
-                        findExpense(key.expenseId)?.let { deleteExpense(it) }
+                        findExpense(key.expenseId)?.let { viewModel.deleteExpense(it) }
                         popIfTop(key)          // Detail leaves the stack -> Back never shows it again
                     },
                 )
             }
 
             entry<FormKey> { key ->
-                val existing = key.expenseId?.let { findExpense(it) }
+                val existing = key.expenseId?.let { findExpense(it) }   // CHANGED (Lab 6)
                 if (key.expenseId != null && existing == null) {
                     NotFoundScreen(stringResource(R.string.edit_expense), onBack = { popIfTop(key) })
                 } else {
@@ -169,9 +127,9 @@ fun ExpenseApp() {
                         existing = existing,
                         onClose = { popIfTop(key) },
                         onSave = { expense ->
-                            saveExpense(expense)
+                            viewModel.saveExpense(expense)   // CHANGED (Lab 6): POST (new) or PUT (edit)
                             popIfTop(key)      // Form leaves the stack -> Back never shows it again
-                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.expense_saved)) }
+                            // "Expense saved" now comes from the ViewModel, AFTER the server said OK.
                         },
                     )
                 }
